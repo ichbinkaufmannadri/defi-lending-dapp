@@ -1,14 +1,10 @@
-// ---------------------------------------------------------------------
-// Vault — frontend for the LendingPool contract.
-// Plain JS + ethers.js v6 (loaded from CDN in index.html). No build step:
-// just open index.html in a browser with MetaMask installed, or serve it
-// with any static file server.
-// ---------------------------------------------------------------------
+const CONTRACT_ADDRESS   = "0xFf3b38A202D133B8a9e6a6A527Fbcb4Dd7203780";
+const SUPPLY_NFT_ADDRESS = "0xD710B45547A83A662E869041bdDce0515fEe33F2";
+const LOAN_NFT_ADDRESS   = "0xCa78201B5690A0CfcE352710b3E9d4eB7ae210D3";
 
-// TODO: paste your deployed contract address here after running
-// `npx hardhat run scripts/deploy.js --network sepolia`
-const CONTRACT_ADDRESS = "0x0000000000000000000000000000000000000000";
-
+// -----------------------------------------------------------------------
+// ABIs
+// -----------------------------------------------------------------------
 const LENDING_POOL_ABI = [
   {
     "inputs": [],
@@ -43,6 +39,17 @@ const LENDING_POOL_ABI = [
     "type": "error"
   },
   {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "token",
+        "type": "address"
+      }
+    ],
+    "name": "SafeERC20FailedOperation",
+    "type": "error"
+  },
+  {
     "anonymous": false,
     "inputs": [
       {
@@ -50,6 +57,12 @@ const LENDING_POOL_ABI = [
         "internalType": "address",
         "name": "user",
         "type": "address"
+      },
+      {
+        "indexed": true,
+        "internalType": "uint256",
+        "name": "loanId",
+        "type": "uint256"
       },
       {
         "indexed": false,
@@ -71,6 +84,12 @@ const LENDING_POOL_ABI = [
         "type": "address"
       },
       {
+        "indexed": true,
+        "internalType": "address",
+        "name": "token",
+        "type": "address"
+      },
+      {
         "indexed": false,
         "internalType": "uint256",
         "name": "amount",
@@ -86,7 +105,50 @@ const LENDING_POOL_ABI = [
       {
         "indexed": true,
         "internalType": "address",
+        "name": "token",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "address",
+        "name": "priceFeed",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "ltvBps",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "liquidationThresholdBps",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "liquidationBonusBps",
+        "type": "uint256"
+      }
+    ],
+    "name": "CollateralListed",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "address",
         "name": "user",
+        "type": "address"
+      },
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "token",
         "type": "address"
       },
       {
@@ -134,6 +196,18 @@ const LENDING_POOL_ABI = [
         "type": "address"
       },
       {
+        "indexed": true,
+        "internalType": "uint256",
+        "name": "loanId",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "address",
+        "name": "collateralToken",
+        "type": "address"
+      },
+      {
         "indexed": false,
         "internalType": "uint256",
         "name": "debtRepaid",
@@ -174,8 +248,14 @@ const LENDING_POOL_ABI = [
       {
         "indexed": true,
         "internalType": "address",
-        "name": "user",
+        "name": "payer",
         "type": "address"
+      },
+      {
+        "indexed": true,
+        "internalType": "uint256",
+        "name": "loanId",
+        "type": "uint256"
       },
       {
         "indexed": false,
@@ -223,35 +303,16 @@ const LENDING_POOL_ABI = [
     "anonymous": false,
     "inputs": [
       {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "ltvBps",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "liquidationThresholdBps",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "liquidationBonusBps",
-        "type": "uint256"
-      }
-    ],
-    "name": "RiskParamsUpdated",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
         "indexed": true,
         "internalType": "address",
         "name": "user",
         "type": "address"
+      },
+      {
+        "indexed": true,
+        "internalType": "uint256",
+        "name": "tokenId",
+        "type": "uint256"
       },
       {
         "indexed": false,
@@ -279,6 +340,12 @@ const LENDING_POOL_ABI = [
         "type": "address"
       },
       {
+        "indexed": true,
+        "internalType": "uint256",
+        "name": "tokenId",
+        "type": "uint256"
+      },
+      {
         "indexed": false,
         "internalType": "uint256",
         "name": "ethOut",
@@ -301,6 +368,38 @@ const LENDING_POOL_ABI = [
       {
         "internalType": "uint256",
         "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "ETH",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "user",
+        "type": "address"
+      }
+    ],
+    "name": "_accountTotalDebt",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "totalDebt",
         "type": "uint256"
       }
     ],
@@ -336,7 +435,13 @@ const LENDING_POOL_ABI = [
       }
     ],
     "name": "borrow",
-    "outputs": [],
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "loanId",
+        "type": "uint256"
+      }
+    ],
     "stateMutability": "nonpayable",
     "type": "function"
   },
@@ -359,18 +464,18 @@ const LENDING_POOL_ABI = [
         "internalType": "address",
         "name": "",
         "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
       }
     ],
-    "name": "borrowSnapshots",
+    "name": "collateralAmount",
     "outputs": [
       {
         "internalType": "uint256",
-        "name": "principal",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "interestIndex",
+        "name": "",
         "type": "uint256"
       }
     ],
@@ -385,7 +490,93 @@ const LENDING_POOL_ABI = [
         "type": "address"
       }
     ],
-    "name": "collateralBalance",
+    "name": "collateralConfigs",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "listed",
+        "type": "bool"
+      },
+      {
+        "internalType": "contract IPriceFeed",
+        "name": "priceFeed",
+        "type": "address"
+      },
+      {
+        "internalType": "uint8",
+        "name": "tokenDecimals",
+        "type": "uint8"
+      },
+      {
+        "internalType": "uint256",
+        "name": "ltvBps",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "liquidationThresholdBps",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "liquidationBonusBps",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "name": "collateralPositionId",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "collateralPositionNFT",
+    "outputs": [
+      {
+        "internalType": "contract CollateralPositionNFT",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "user",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "token",
+        "type": "address"
+      }
+    ],
+    "name": "collateralValueInEth",
     "outputs": [
       {
         "internalType": "uint256",
@@ -425,12 +616,12 @@ const LENDING_POOL_ABI = [
   {
     "inputs": [
       {
-        "internalType": "address",
-        "name": "user",
-        "type": "address"
+        "internalType": "uint256",
+        "name": "loanId",
+        "type": "uint256"
       }
     ],
-    "name": "currentDebt",
+    "name": "currentLoanDebt",
     "outputs": [
       {
         "internalType": "uint256",
@@ -456,9 +647,27 @@ const LENDING_POOL_ABI = [
   },
   {
     "inputs": [],
-    "name": "depositCollateral",
+    "name": "depositCollateralEth",
     "outputs": [],
     "stateMutability": "payable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "token",
+        "type": "address"
+      },
+      {
+        "internalType": "uint256",
+        "name": "amount",
+        "type": "uint256"
+      }
+    ],
+    "name": "depositCollateralToken",
+    "outputs": [],
+    "stateMutability": "nonpayable",
     "type": "function"
   },
   {
@@ -482,26 +691,21 @@ const LENDING_POOL_ABI = [
         "type": "address"
       }
     ],
-    "name": "getAccountData",
+    "name": "getAccountSummary",
     "outputs": [
       {
         "internalType": "uint256",
-        "name": "supplyShareBalance",
+        "name": "totalCollateralValueEth",
         "type": "uint256"
       },
       {
         "internalType": "uint256",
-        "name": "supplyEthValue",
+        "name": "totalDebt",
         "type": "uint256"
       },
       {
         "internalType": "uint256",
-        "name": "collateral",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "debt",
+        "name": "borrowPowerEth",
         "type": "uint256"
       },
       {
@@ -513,6 +717,44 @@ const LENDING_POOL_ABI = [
         "internalType": "uint256",
         "name": "health",
         "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "user",
+        "type": "address"
+      }
+    ],
+    "name": "getUserCollateralTokens",
+    "outputs": [
+      {
+        "internalType": "address[]",
+        "name": "",
+        "type": "address[]"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "user",
+        "type": "address"
+      }
+    ],
+    "name": "getUserLoanIds",
+    "outputs": [
+      {
+        "internalType": "uint256[]",
+        "name": "",
+        "type": "uint256[]"
       }
     ],
     "stateMutability": "view",
@@ -566,8 +808,13 @@ const LENDING_POOL_ABI = [
   {
     "inputs": [
       {
+        "internalType": "uint256",
+        "name": "loanId",
+        "type": "uint256"
+      },
+      {
         "internalType": "address",
-        "name": "borrower",
+        "name": "collateralToken",
         "type": "address"
       }
     ],
@@ -577,13 +824,57 @@ const LENDING_POOL_ABI = [
     "type": "function"
   },
   {
-    "inputs": [],
-    "name": "liquidationBonusBps",
-    "outputs": [
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "token",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "priceFeed",
+        "type": "address"
+      },
+      {
+        "internalType": "uint8",
+        "name": "tokenDecimals",
+        "type": "uint8"
+      },
+      {
+        "internalType": "uint256",
+        "name": "ltvBps",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "liquidationThresholdBps",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "liquidationBonusBps",
+        "type": "uint256"
+      }
+    ],
+    "name": "listCollateral",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
       {
         "internalType": "uint256",
         "name": "",
         "type": "uint256"
+      }
+    ],
+    "name": "listedCollateralTokens",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
       }
     ],
     "stateMutability": "view",
@@ -591,24 +882,40 @@ const LENDING_POOL_ABI = [
   },
   {
     "inputs": [],
-    "name": "liquidationThresholdBps",
+    "name": "loanPositionNFT",
     "outputs": [
       {
-        "internalType": "uint256",
+        "internalType": "contract LoanPositionNFT",
         "name": "",
-        "type": "uint256"
+        "type": "address"
       }
     ],
     "stateMutability": "view",
     "type": "function"
   },
   {
-    "inputs": [],
-    "name": "ltvBps",
-    "outputs": [
+    "inputs": [
       {
         "internalType": "uint256",
         "name": "",
+        "type": "uint256"
+      }
+    ],
+    "name": "loans",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "borrower",
+        "type": "address"
+      },
+      {
+        "internalType": "uint256",
+        "name": "principal",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "interestIndexSnapshot",
         "type": "uint256"
       }
     ],
@@ -636,7 +943,13 @@ const LENDING_POOL_ABI = [
     "type": "function"
   },
   {
-    "inputs": [],
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "loanId",
+        "type": "uint256"
+      }
+    ],
     "name": "repay",
     "outputs": [],
     "stateMutability": "payable",
@@ -687,29 +1000,6 @@ const LENDING_POOL_ABI = [
     "type": "function"
   },
   {
-    "inputs": [
-      {
-        "internalType": "uint256",
-        "name": "_ltvBps",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "_liquidationThresholdBps",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "_liquidationBonusBps",
-        "type": "uint256"
-      }
-    ],
-    "name": "setRiskParams",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
     "inputs": [],
     "name": "slopePerYear",
     "outputs": [
@@ -725,23 +1015,42 @@ const LENDING_POOL_ABI = [
   {
     "inputs": [],
     "name": "supply",
-    "outputs": [],
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "tokenId",
+        "type": "uint256"
+      }
+    ],
     "stateMutability": "payable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "supplyPositionNFT",
+    "outputs": [
+      {
+        "internalType": "contract SupplyPositionNFT",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
     "type": "function"
   },
   {
     "inputs": [
       {
-        "internalType": "address",
+        "internalType": "uint256",
         "name": "",
-        "type": "address"
+        "type": "uint256"
       }
     ],
-    "name": "supplyShares",
+    "name": "supplyPositions",
     "outputs": [
       {
         "internalType": "uint256",
-        "name": "",
+        "name": "shares",
         "type": "uint256"
       }
     ],
@@ -776,7 +1085,7 @@ const LENDING_POOL_ABI = [
   },
   {
     "inputs": [],
-    "name": "totalCollateral",
+    "name": "totalCollateralEth",
     "outputs": [
       {
         "internalType": "uint256",
@@ -827,6 +1136,54 @@ const LENDING_POOL_ABI = [
     "type": "function"
   },
   {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      },
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "name": "userCollateralTokenList",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      },
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "name": "userLoanIds",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
     "inputs": [],
     "name": "utilizationRate",
     "outputs": [
@@ -843,6 +1200,11 @@ const LENDING_POOL_ABI = [
     "inputs": [
       {
         "internalType": "uint256",
+        "name": "tokenId",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
         "name": "shareAmount",
         "type": "uint256"
       }
@@ -854,6 +1216,11 @@ const LENDING_POOL_ABI = [
   },
   {
     "inputs": [
+      {
+        "internalType": "address",
+        "name": "token",
+        "type": "address"
+      },
       {
         "internalType": "uint256",
         "name": "amount",
@@ -889,45 +1256,113 @@ const LENDING_POOL_ABI = [
   }
 ];
 
-let provider, signer, userAddress, pool, poolReadOnly;
+const ERC721_ABI = [
+  {"inputs":[{"internalType":"address","name":"owner","type":"address"}],"name":"balanceOf","outputs":[{"internalType":"uint256","name":"","type":"uint256"}],"stateMutability":"view","type":"function"},
+  {"inputs":[{"internalType":"address","name":"owner","type":"address"},{"internalType":"uint256","name":"index","type":"uint256"}],"name":"tokenOfOwnerByIndex","outputs":[{"internalType":"uint256","name":"","type":"uint256"}],"stateMutability":"view","type":"function"},
+  {"inputs":[{"internalType":"uint256","name":"tokenId","type":"uint256"}],"name":"ownerOf","outputs":[{"internalType":"address","name":"","type":"address"}],"stateMutability":"view","type":"function"}
+];
 
-const $ = (id) => document.getElementById(id);
+const ERC20_ABI = [
+  {"inputs":[{"internalType":"address","name":"spender","type":"address"},{"internalType":"uint256","name":"amount","type":"uint256"}],"name":"approve","outputs":[{"internalType":"bool","name":"","type":"bool"}],"stateMutability":"nonpayable","type":"function"},
+  {"inputs":[{"internalType":"address","name":"account","type":"address"}],"name":"balanceOf","outputs":[{"internalType":"uint256","name":"","type":"uint256"}],"stateMutability":"view","type":"function"},
+  {"inputs":[],"name":"decimals","outputs":[{"internalType":"uint8","name":"","type":"uint8"}],"stateMutability":"view","type":"function"},
+  {"inputs":[],"name":"symbol","outputs":[{"internalType":"string","name":"","type":"string"}],"stateMutability":"view","type":"function"}
+];
 
-function fmt(weiValue, decimals = 4) {
-  return Number(ethers.formatEther(weiValue)).toFixed(decimals);
+// -----------------------------------------------------------------------
+// State
+// -----------------------------------------------------------------------
+let provider, signer, userAddress, pool, supplyNft, loanNft;
+let userSupplyPositions = []; // [{ tokenId, shares, ethValue }]
+let userLoanPositions   = []; // [{ loanId, debt }]
+let userCollateralTokens = []; // [address]
+
+const $ = id => document.getElementById(id);
+const ETH_ZERO = "0x0000000000000000000000000000000000000000";
+
+function fmt(wei, decimals = 4) {
+  return Number(ethers.formatEther(wei)).toFixed(decimals);
 }
 
-function setStatus(message, kind = "", elementId = "txStatus") {
-  const el = $(elementId);
-  el.textContent = message;
+function fmtToken(raw, decimals) {
+  return (Number(raw) / 10 ** decimals).toFixed(4);
+}
+
+function shortAddr(addr) {
+  return addr.slice(0, 6) + "…" + addr.slice(-4);
+}
+
+// -----------------------------------------------------------------------
+// Status helpers
+// -----------------------------------------------------------------------
+function setStatus(msg, kind = "", id = "txStatus") {
+  const el = $(id);
+  el.textContent = msg;
   el.className = "tx-status" + (kind ? " is-" + kind : "");
 }
 
-// ---------------------------------------------------------------------
-// Wallet connection
-// ---------------------------------------------------------------------
+function requirePool(id = "txStatus") {
+  if (!pool) { setStatus("Connect your wallet first.", "error", id); return false; }
+  return true;
+}
 
-async function connectWallet() {
-  if (!window.ethereum) {
-    setStatus("No wallet found. Install MetaMask to use this app.", "error");
-    return;
+async function runTx(fn, pending, success, id = "txStatus") {
+  if (!requirePool(id)) return;
+  try {
+    setStatus(pending, "", id);
+    const tx = await fn();
+    setStatus("Waiting for confirmation… (" + tx.hash.slice(0, 10) + "…)", "", id);
+    await tx.wait();
+    setStatus(success, "success", id);
+    await refreshAll();
+  } catch (err) {
+    console.error(err);
+    setStatus("Failed: " + (err.reason || err.shortMessage || err.message || err), "error", id);
   }
+}
+
+// -----------------------------------------------------------------------
+// Wallet modal
+// -----------------------------------------------------------------------
+const overlay   = $("walletWarningOverlay");
+const btnOk     = $("walletWarningConfirm");
+const btnCancel = $("walletWarningCancel");
+let   ackd      = false;
+
+function openModal()  { overlay.hidden = false; btnOk.focus(); document.addEventListener("keydown", onEsc); }
+function closeModal() { overlay.hidden = true;  document.removeEventListener("keydown", onEsc); $("connectBtn").focus(); }
+function onEsc(e)     { if (e.key === "Escape") closeModal(); }
+
+btnOk.addEventListener("click",    () => { ackd = true; closeModal(); connectWallet(); });
+btnCancel.addEventListener("click", closeModal);
+overlay.addEventListener("click",   e => { if (e.target === overlay) closeModal(); });
+
+$("connectBtn").addEventListener("click", () => ackd ? connectWallet() : openModal());
+
+// -----------------------------------------------------------------------
+// Connect wallet
+// -----------------------------------------------------------------------
+async function connectWallet() {
+  if (!window.ethereum) { setStatus("No wallet found. Install MetaMask.", "error"); return; }
   try {
     provider = new ethers.BrowserProvider(window.ethereum);
     await provider.send("eth_requestAccounts", []);
-    signer = await provider.getSigner();
+    signer      = await provider.getSigner();
     userAddress = await signer.getAddress();
-    pool = new ethers.Contract(CONTRACT_ADDRESS, LENDING_POOL_ABI, signer);
+
+    pool     = new ethers.Contract(CONTRACT_ADDRESS, LENDING_POOL_ABI, signer);
+    supplyNft = new ethers.Contract(SUPPLY_NFT_ADDRESS, ERC721_ABI, signer);
+    loanNft   = new ethers.Contract(LOAN_NFT_ADDRESS,   ERC721_ABI, signer);
 
     const network = await provider.getNetwork();
-    $("networkBadge").textContent = "Connected: " + userAddress.slice(0, 6) + "…" + userAddress.slice(-4);
+    $("networkBadge").textContent = "Connected: " + shortAddr(userAddress);
     $("networkBadge").classList.add("badge--connected");
     $("networkNameDisplay").textContent = network.name + " (chainId " + network.chainId + ")";
     $("connectBtn").textContent = "Connected";
     $("connectBtn").disabled = true;
 
-    window.ethereum.on("accountsChanged", () => window.location.reload());
-    window.ethereum.on("chainChanged", () => window.location.reload());
+    window.ethereum.on("accountsChanged", () => location.reload());
+    window.ethereum.on("chainChanged",    () => location.reload());
 
     await refreshAll();
     setStatus("Wallet connected.", "success");
@@ -937,305 +1372,389 @@ async function connectWallet() {
   }
 }
 
-// ---------------------------------------------------------------------
-// Reading pool + account state
-// ---------------------------------------------------------------------
-
+// -----------------------------------------------------------------------
+// Pool-wide stats (readable without wallet)
+// -----------------------------------------------------------------------
 async function refreshPoolStats() {
-  if (!provider) return;
-  const readPool = pool || new ethers.Contract(CONTRACT_ADDRESS, LENDING_POOL_ABI, provider);
-
-  const [totalCash, totalBorrows, borrowApy, supplyApy, utilization, reserves] = await Promise.all([
-    readPool.totalCash(),
-    readPool.totalBorrows(),
-    readPool.currentBorrowRatePerYear(),
-    readPool.currentSupplyRatePerYear(),
-    readPool.utilizationRate(),
-    readPool.totalReserves(),
-  ]);
-
-  const totalSupplied = totalCash + totalBorrows;
-  $("statTotalSupplied").textContent = fmt(totalSupplied, 4) + " ETH";
-  $("statTotalBorrowed").textContent = fmt(totalBorrows, 4) + " ETH";
-  $("statUtilization").textContent = (Number(utilization) / 1e16).toFixed(2) + "%";
-  $("statSupplyApy").textContent = (Number(supplyApy) / 1e16).toFixed(2) + "%";
-  $("statBorrowApy").textContent = (Number(borrowApy) / 1e16).toFixed(2) + "%";
-  $("statReserves").textContent = fmt(reserves, 4) + " ETH";
+  const r = pool || new ethers.Contract(CONTRACT_ADDRESS, LENDING_POOL_ABI, provider);
+  if (!r) return;
+  try {
+    const [cash, borrows, borrowApy, supplyApy, util, reserves] = await Promise.all([
+      r.totalCash(), r.totalBorrows(),
+      r.currentBorrowRatePerYear(), r.currentSupplyRatePerYear(),
+      r.utilizationRate(), r.totalReserves()
+    ]);
+    $("statTotalSupplied").textContent = fmt(cash + borrows) + " ETH";
+    $("statTotalBorrowed").textContent = fmt(borrows) + " ETH";
+    $("statUtilization").textContent   = (Number(util) / 1e16).toFixed(2) + "%";
+    $("statSupplyApy").textContent     = (Number(supplyApy) / 1e16).toFixed(2) + "%";
+    $("statBorrowApy").textContent     = (Number(borrowApy) / 1e16).toFixed(2) + "%";
+    $("statReserves").textContent      = fmt(reserves) + " ETH";
+  } catch {}
 }
 
-async function refreshAccountData() {
+// -----------------------------------------------------------------------
+// User positions
+// -----------------------------------------------------------------------
+async function refreshUserPositions() {
   if (!pool || !userAddress) return;
-  const data = await pool.getAccountData(userAddress);
-  // returns: supplyShareBalance, supplyEthValue, collateral, debt, maxBorrowable, health
 
-  $("posSupplied").textContent = fmt(data.supplyEthValue) + " ETH";
-  $("posCollateral").textContent = fmt(data.collateral) + " ETH";
-  $("posDebt").textContent = fmt(data.debt) + " ETH";
-  $("posMaxBorrow").textContent = fmt(data.maxBorrowable) + " ETH";
-  $("supplyBalanceDisplay").textContent = fmt(data.supplyEthValue) + " ETH";
+  // --- Account summary ---
+  const s = await pool.getAccountSummary(userAddress);
+  $("posCollateral").textContent  = fmt(s.totalCollateralValueEth) + " ETH";
+  $("posDebt").textContent        = fmt(s.totalDebt) + " ETH";
+  $("posMaxBorrow").textContent   = fmt(s.maxBorrowable) + " ETH";
+  updateGauge(s.health, s.totalDebt);
 
-  updateGauge(data.health, data.debt);
+  // --- Supply positions ---
+  userSupplyPositions = [];
+  const supplyBal = Number(await supplyNft.balanceOf(userAddress));
+  $("posSupplyCount").textContent = supplyBal;
+  const rate = await pool.exchangeRateStored();
+
+  for (let i = 0; i < supplyBal; i++) {
+    const tokenId = await supplyNft.tokenOfOwnerByIndex(userAddress, i);
+    const shares  = await pool.supplyPositions(tokenId);
+    const ethVal  = (shares * rate) / ethers.parseEther("1");
+    userSupplyPositions.push({ tokenId, shares, ethVal });
+  }
+  populateSupplyDropdown();
+
+  // --- Loan positions ---
+  userLoanPositions = [];
+  const loanIds = await pool.getUserLoanIds(userAddress);
+  $("posLoanCount").textContent = loanIds.length;
+
+  for (const loanId of loanIds) {
+    const debt = await pool.currentLoanDebt(loanId);
+    userLoanPositions.push({ loanId, debt });
+  }
+  populateLoanDropdown();
+  renderOpenLoansList();
+
+  // --- Collateral tokens ---
+  userCollateralTokens = await pool.getUserCollateralTokens(userAddress);
+  populateCollateralWithdrawDropdown();
 }
 
-function updateGauge(healthFactorWei, debtWei) {
-  const maxUint = ethers.MaxUint256;
-  const noDebt = debtWei === 0n;
+// -----------------------------------------------------------------------
+// Populate dropdowns
+// -----------------------------------------------------------------------
+function populateSupplyDropdown() {
+  const sel = $("supplyPositionSelect");
+  sel.innerHTML = userSupplyPositions.length === 0
+    ? '<option value="">— no supply positions yet —</option>'
+    : userSupplyPositions.map(p =>
+        `<option value="${p.tokenId}">Position #${p.tokenId} — ${fmt(p.ethVal)} ETH</option>`
+      ).join("");
+}
 
-  if (noDebt) {
-    $("gaugeValue").textContent = "∞";
-    $("gaugeNeedle").style.left = "100%";
-    $("gaugeHint").textContent = "You have no outstanding debt.";
+function populateLoanDropdown() {
+  const sel = $("repayLoanSelect");
+  sel.innerHTML = userLoanPositions.length === 0
+    ? '<option value="">— no open loans —</option>'
+    : userLoanPositions.map(l =>
+        `<option value="${l.loanId}">Loan #${l.loanId} — ${fmt(l.debt)} ETH debt</option>`
+      ).join("");
+  updateRepayDebtDisplay();
+}
+
+function renderOpenLoansList() {
+  const el = $("openLoansList");
+  if (userLoanPositions.length === 0) {
+    el.innerHTML = '<p class="positions-list__empty">No open loans.</p>';
     return;
   }
+  el.innerHTML = userLoanPositions.map(l =>
+    `<div class="position-item">
+      <span class="position-item__id">Loan #${l.loanId}</span>
+      <span class="position-item__value">${fmt(l.debt)} ETH</span>
+    </div>`
+  ).join("");
+}
 
-  const health = Number(healthFactorWei) / 1e18;
-  $("gaugeValue").textContent = health.toFixed(2);
+function populateCollateralWithdrawDropdown() {
+  const sel = $("withdrawCollateralTokenSelect");
+  const tokens = [ETH_ZERO, ...userCollateralTokens.filter(t => t !== ETH_ZERO)];
+  sel.innerHTML = tokens.map(t =>
+    `<option value="${t}">${t === ETH_ZERO ? "ETH" : shortAddr(t)}</option>`
+  ).join("");
+}
 
-  // map health factor [0, 2.0+] onto the 0-100% track
-  const clamped = Math.max(0, Math.min(health, 2));
-  const pct = (clamped / 2) * 100;
-  $("gaugeNeedle").style.left = pct + "%";
+function updateRepayDebtDisplay() {
+  const sel = $("repayLoanSelect");
+  const loanId = sel.value;
+  if (!loanId) { $("repayLoanDebtDisplay").textContent = "—"; return; }
+  const loan = userLoanPositions.find(l => l.loanId.toString() === loanId);
+  $("repayLoanDebtDisplay").textContent = loan ? fmt(loan.debt) + " ETH" : "—";
+}
 
-  if (health < 1) {
-    $("gaugeHint").textContent = "Below 1.0 — this position can be liquidated right now.";
-  } else if (health < 1.15) {
-    $("gaugeHint").textContent = "Close to the liquidation threshold. Consider adding collateral or repaying debt.";
-  } else {
-    $("gaugeHint").textContent = "Healthy position.";
+// -----------------------------------------------------------------------
+// Health gauge
+// -----------------------------------------------------------------------
+function updateGauge(healthWei, debtWei) {
+  if (debtWei === 0n || healthWei === ethers.MaxUint256) {
+    $("gaugeValue").textContent = "∞";
+    $("gaugeNeedle").style.left = "100%";
+    $("gaugeHint").textContent = "No outstanding debt.";
+    return;
   }
+  const h = Number(healthWei) / 1e18;
+  $("gaugeValue").textContent = h.toFixed(2);
+  const pct = Math.max(0, Math.min(h / 2, 1)) * 100;
+  $("gaugeNeedle").style.left = pct + "%";
+  $("gaugeHint").textContent = h < 1
+    ? "Below 1.0 — this position can be liquidated."
+    : h < 1.15
+      ? "Close to the liquidation threshold. Consider adding collateral or repaying."
+      : "Healthy position.";
 }
 
 async function refreshAll() {
-  await Promise.all([refreshPoolStats(), refreshAccountData()]);
+  await Promise.all([refreshPoolStats(), refreshUserPositions()]);
 }
 
-// ---------------------------------------------------------------------
-// Actions
-// ---------------------------------------------------------------------
-
-function requirePool(elementId = "txStatus") {
-  if (!pool) {
-    setStatus("Connect your wallet first.", "error", elementId);
-    return false;
-  }
-  return true;
-}
-
-async function runTx(promiseFn, pendingMsg, successMsg, elementId = "txStatus") {
-  if (!requirePool(elementId)) return;
-  try {
-    setStatus(pendingMsg, "", elementId);
-    const tx = await promiseFn();
-    setStatus("Waiting for confirmation… (" + tx.hash.slice(0, 10) + "…)", "", elementId);
-    await tx.wait();
-    setStatus(successMsg, "success", elementId);
-    await refreshAll();
-  } catch (err) {
-    console.error(err);
-    const reason = err.reason || err.shortMessage || err.message || String(err);
-    setStatus("Transaction failed: " + reason, "error", elementId);
-  }
-}
-
+// -----------------------------------------------------------------------
+// Supply
+// -----------------------------------------------------------------------
 $("supplyBtn").addEventListener("click", () => {
-  const amount = $("supplyAmount").value;
-  if (!amount || Number(amount) <= 0) return setStatus("Enter an amount to supply.", "error");
+  const amt = $("supplyAmount").value;
+  if (!amt || Number(amt) <= 0) return setStatus("Enter an amount.", "error");
   runTx(
-    () => pool.supply({ value: ethers.parseEther(amount) }),
-    "Supplying ETH…",
-    "Supplied " + amount + " ETH."
+    () => pool.supply({ value: ethers.parseEther(amt) }),
+    "Supplying ETH…", "Supplied " + amt + " ETH — new position NFT minted."
   );
 });
 
 $("withdrawBtn").addEventListener("click", () => {
-  const shares = $("withdrawShares").value;
-  if (!shares || Number(shares) <= 0) return setStatus("Enter a share amount to withdraw.", "error");
+  const tokenId = $("supplyPositionSelect").value;
+  const shares  = $("withdrawShares").value;
+  if (!tokenId) return setStatus("Select a supply position.", "error");
+  if (!shares || Number(shares) <= 0) return setStatus("Enter share amount.", "error");
   runTx(
-    () => pool.withdraw(ethers.parseEther(shares)),
-    "Withdrawing…",
-    "Withdrawal complete."
+    () => pool.withdraw(tokenId, ethers.parseEther(shares)),
+    "Withdrawing…", "Withdrawn."
   );
 });
 
-$("depositCollateralBtn").addEventListener("click", () => {
-  const amount = $("collateralAmount").value;
-  if (!amount || Number(amount) <= 0) return setStatus("Enter an amount to deposit.", "error");
+// -----------------------------------------------------------------------
+// Collateral
+// -----------------------------------------------------------------------
+$("depositCollateralEthBtn").addEventListener("click", () => {
+  const amt = $("collateralEthAmount").value;
+  if (!amt || Number(amt) <= 0) return setStatus("Enter an amount.", "error");
   runTx(
-    () => pool.depositCollateral({ value: ethers.parseEther(amount) }),
-    "Depositing collateral…",
-    "Deposited " + amount + " ETH as collateral."
+    () => pool.depositCollateralEth({ value: ethers.parseEther(amt) }),
+    "Depositing ETH collateral…", "Deposited " + amt + " ETH as collateral."
   );
 });
 
-$("withdrawCollateralBtn").addEventListener("click", () => {
-  const amount = $("withdrawCollateralAmount").value;
-  if (!amount || Number(amount) <= 0) return setStatus("Enter an amount to withdraw.", "error");
-  runTx(
-    () => pool.withdrawCollateral(ethers.parseEther(amount)),
-    "Withdrawing collateral…",
-    "Collateral withdrawn."
-  );
-});
-
-$("borrowBtn").addEventListener("click", () => {
-  const amount = $("borrowAmount").value;
-  if (!amount || Number(amount) <= 0) return setStatus("Enter an amount to borrow.", "error");
-  runTx(
-    () => pool.borrow(ethers.parseEther(amount)),
-    "Borrowing…",
-    "Borrowed " + amount + " ETH."
-  );
-});
-
-$("repayBtn").addEventListener("click", () => {
-  const amount = $("repayAmount").value;
-  if (!amount || Number(amount) <= 0) return setStatus("Enter an amount to repay.", "error");
-  runTx(
-    () => pool.repay({ value: ethers.parseEther(amount) }),
-    "Repaying…",
-    "Repaid " + amount + " ETH."
-  );
-});
-
-$("checkHealthBtn").addEventListener("click", async () => {
-  const addr = $("liquidateAddress").value.trim();
-  if (!ethers.isAddress(addr)) return setStatus("Enter a valid address.", "error", "liquidateTxStatus");
+$("approveTokenBtn").addEventListener("click", async () => {
+  if (!requirePool()) return;
+  const tokenAddr = $("collateralTokenAddress").value.trim();
+  const amt       = $("collateralTokenAmount").value;
+  if (!ethers.isAddress(tokenAddr)) return setStatus("Enter a valid token address.", "error");
+  if (!amt || Number(amt) <= 0)     return setStatus("Enter an amount.", "error");
   try {
-    const readPool = pool || new ethers.Contract(CONTRACT_ADDRESS, LENDING_POOL_ABI, provider);
-    const health = await readPool.healthFactor(addr);
-    const display = health === ethers.MaxUint256 ? "∞ (no debt)" : (Number(health) / 1e18).toFixed(3);
-    $("liquidateHealthDisplay").textContent = display;
+    setStatus("Approving token spend…");
+    const token    = new ethers.Contract(tokenAddr, ERC20_ABI, signer);
+    const decimals = await token.decimals();
+    const raw      = ethers.parseUnits(amt, decimals);
+    const tx       = await token.approve(CONTRACT_ADDRESS, raw);
+    setStatus("Waiting for approval confirmation…");
+    await tx.wait();
+    setStatus("Token approved. Now click Deposit token.", "success");
   } catch (err) {
-    setStatus("Couldn't check health: " + (err.message || err), "error", "liquidateTxStatus");
+    setStatus("Approval failed: " + (err.reason || err.message), "error");
   }
 });
 
-$("liquidateBtn").addEventListener("click", () => {
-  const addr = $("liquidateAddress").value.trim();
-  const amount = $("liquidateAmount").value;
-  if (!ethers.isAddress(addr)) return setStatus("Enter a valid borrower address.", "error", "liquidateTxStatus");
-  if (!amount || Number(amount) <= 0) return setStatus("Enter an amount to send.", "error", "liquidateTxStatus");
+$("depositCollateralTokenBtn").addEventListener("click", async () => {
+  if (!requirePool()) return;
+  const tokenAddr = $("collateralTokenAddress").value.trim();
+  const amt       = $("collateralTokenAmount").value;
+  if (!ethers.isAddress(tokenAddr)) return setStatus("Enter a valid token address.", "error");
+  if (!amt || Number(amt) <= 0)     return setStatus("Enter an amount.", "error");
+  try {
+    const token    = new ethers.Contract(tokenAddr, ERC20_ABI, signer);
+    const decimals = await token.decimals();
+    const raw      = ethers.parseUnits(amt, decimals);
+    runTx(
+      () => pool.depositCollateralToken(tokenAddr, raw),
+      "Depositing token collateral…", "Token deposited as collateral."
+    );
+  } catch (err) {
+    setStatus("Failed: " + (err.message || err), "error");
+  }
+});
+
+$("withdrawCollateralBtn").addEventListener("click", () => {
+  const token = $("withdrawCollateralTokenSelect").value;
+  const amt   = $("withdrawCollateralAmount").value;
+  if (!amt || Number(amt) <= 0) return setStatus("Enter an amount.", "error");
+
+  const isEth = token === ETH_ZERO;
   runTx(
-    () => pool.liquidate(addr, { value: ethers.parseEther(amount) }),
-    "Liquidating…",
+    isEth
+      ? () => pool.withdrawCollateral(ETH_ZERO, ethers.parseEther(amt))
+      : async () => {
+          const erc20    = new ethers.Contract(token, ERC20_ABI, provider);
+          const decimals = await erc20.decimals();
+          return pool.withdrawCollateral(token, ethers.parseUnits(amt, decimals));
+        },
+    "Withdrawing collateral…", "Collateral withdrawn."
+  );
+});
+
+// -----------------------------------------------------------------------
+// Borrow
+// -----------------------------------------------------------------------
+$("borrowBtn").addEventListener("click", () => {
+  const amt = $("borrowAmount").value;
+  if (!amt || Number(amt) <= 0) return setStatus("Enter an amount.", "error");
+  runTx(
+    () => pool.borrow(ethers.parseEther(amt)),
+    "Borrowing…", "Borrowed " + amt + " ETH — new loan NFT minted."
+  );
+});
+
+// -----------------------------------------------------------------------
+// Repay
+// -----------------------------------------------------------------------
+$("repayLoanSelect").addEventListener("change", updateRepayDebtDisplay);
+
+$("repayMaxBtn").addEventListener("click", () => {
+  const loanId = $("repayLoanSelect").value;
+  if (!loanId) return;
+  const loan = userLoanPositions.find(l => l.loanId.toString() === loanId);
+  if (loan) $("repayAmount").value = fmt(loan.debt, 6);
+});
+
+$("repayBtn").addEventListener("click", () => {
+  const loanId = $("repayLoanSelect").value;
+  const amt    = $("repayAmount").value;
+  if (!loanId) return setStatus("Select a loan.", "error");
+  if (!amt || Number(amt) <= 0) return setStatus("Enter an amount.", "error");
+  runTx(
+    () => pool.repay(loanId, { value: ethers.parseEther(amt) }),
+    "Repaying loan #" + loanId + "…", "Repaid."
+  );
+});
+
+// -----------------------------------------------------------------------
+// Liquidate
+// -----------------------------------------------------------------------
+$("checkHealthBtn").addEventListener("click", async () => {
+  const addr = $("liquidateAddress").value.trim();
+  if (!ethers.isAddress(addr)) return setStatus("Enter a valid address.", "error", "liquidateTxStatus");
+
+  try {
+    const r = pool || new ethers.Contract(CONTRACT_ADDRESS, LENDING_POOL_ABI, provider);
+    const health   = await r.healthFactor(addr);
+    const loanIds  = await r.getUserLoanIds(addr);
+    const collTokens = await r.getUserCollateralTokens(addr);
+
+    $("liquidateHealthDisplay").textContent =
+      health === ethers.MaxUint256 ? "∞ (no debt)" : (Number(health) / 1e18).toFixed(3);
+
+    // Populate loan dropdown for this borrower
+    const loanSel = $("liquidateLoanSelect");
+    if (loanIds.length === 0) {
+      loanSel.innerHTML = '<option value="">— no open loans —</option>';
+      $("liquidateLoanDebtDisplay").textContent = "—";
+    } else {
+      const debts = await Promise.all(loanIds.map(id => r.currentLoanDebt(id)));
+      loanSel.innerHTML = loanIds.map((id, i) =>
+        `<option value="${id}">Loan #${id} — ${fmt(debts[i])} ETH</option>`
+      ).join("");
+      $("liquidateLoanDebtDisplay").textContent = fmt(debts[0]) + " ETH";
+    }
+
+    // Populate collateral asset dropdown for this borrower
+    const colSel = $("liquidateCollateralSelect");
+    const tokens = [ETH_ZERO, ...collTokens.filter(t => t !== ETH_ZERO)];
+    colSel.innerHTML = tokens.map(t =>
+      `<option value="${t}">${t === ETH_ZERO ? "ETH" : shortAddr(t)}</option>`
+    ).join("");
+
+  } catch (err) {
+    setStatus("Couldn't load borrower data: " + (err.message || err), "error", "liquidateTxStatus");
+  }
+});
+
+$("liquidateLoanSelect").addEventListener("change", async () => {
+  const loanId = $("liquidateLoanSelect").value;
+  if (!loanId) { $("liquidateLoanDebtDisplay").textContent = "—"; return; }
+  try {
+    const r = pool || new ethers.Contract(CONTRACT_ADDRESS, LENDING_POOL_ABI, provider);
+    const debt = await r.currentLoanDebt(loanId);
+    $("liquidateLoanDebtDisplay").textContent = fmt(debt) + " ETH";
+  } catch {}
+});
+
+$("liquidateBtn").addEventListener("click", () => {
+  const loanId = $("liquidateLoanSelect").value;
+  const colTok = $("liquidateCollateralSelect").value;
+  const amt    = $("liquidateAmount").value;
+  if (!loanId) return setStatus("Select a loan.", "error", "liquidateTxStatus");
+  if (!colTok) return setStatus("Select a collateral asset.", "error", "liquidateTxStatus");
+  if (!amt || Number(amt) <= 0) return setStatus("Enter an amount.", "error", "liquidateTxStatus");
+  runTx(
+    () => pool.liquidate(loanId, colTok, { value: ethers.parseEther(amt) }),
+    "Liquidating loan #" + loanId + "…",
     "Liquidation complete.",
     "liquidateTxStatus"
   );
 });
 
-// ---------------------------------------------------------------------
+// -----------------------------------------------------------------------
 // Tabs
-// ---------------------------------------------------------------------
-
-document.querySelectorAll(".tab").forEach((tab) => {
+// -----------------------------------------------------------------------
+document.querySelectorAll(".tab").forEach(tab => {
   tab.addEventListener("click", () => {
-    document.querySelectorAll(".tab").forEach((t) => {
-      t.classList.remove("is-active");
-      t.setAttribute("aria-selected", "false");
-    });
-    document.querySelectorAll(".panel").forEach((p) => p.classList.remove("is-active"));
+    document.querySelectorAll(".tab").forEach(t => { t.classList.remove("is-active"); t.setAttribute("aria-selected","false"); });
+    document.querySelectorAll(".panel").forEach(p => p.classList.remove("is-active"));
     tab.classList.add("is-active");
-    tab.setAttribute("aria-selected", "true");
+    tab.setAttribute("aria-selected","true");
     document.querySelector(`.panel[data-panel="${tab.dataset.tab}"]`).classList.add("is-active");
   });
 });
 
-// ---------------------------------------------------------------------
+// -----------------------------------------------------------------------
 // Init
-// ---------------------------------------------------------------------
-
-// ---------------------------------------------------------------------
-// Wallet-connect warning modal
-// ---------------------------------------------------------------------
-
-const walletWarningOverlay = $("walletWarningOverlay");
-const walletWarningConfirm = $("walletWarningConfirm");
-const walletWarningCancel = $("walletWarningCancel");
-let walletWarningAcknowledged = false;
-
-function openWalletWarning() {
-  walletWarningOverlay.hidden = false;
-  walletWarningConfirm.focus();
-  document.addEventListener("keydown", onWalletWarningKeydown);
-}
-
-function closeWalletWarning() {
-  walletWarningOverlay.hidden = true;
-  document.removeEventListener("keydown", onWalletWarningKeydown);
-  $("connectBtn").focus();
-}
-
-function onWalletWarningKeydown(e) {
-  if (e.key === "Escape") closeWalletWarning();
-}
-
-walletWarningConfirm.addEventListener("click", () => {
-  walletWarningAcknowledged = true;
-  closeWalletWarning();
-  connectWallet();
-});
-
-walletWarningCancel.addEventListener("click", closeWalletWarning);
-
-walletWarningOverlay.addEventListener("click", (e) => {
-  if (e.target === walletWarningOverlay) closeWalletWarning();
-});
-
-$("connectBtn").addEventListener("click", () => {
-  if (walletWarningAcknowledged) {
-    connectWallet();
-  } else {
-    openWalletWarning();
-  }
-});
+// -----------------------------------------------------------------------
 $("contractAddressDisplay").textContent = CONTRACT_ADDRESS;
 
-// Try to show pool-wide stats even before the wallet connects, if a
-// browser wallet provider is present to read from.
 if (window.ethereum) {
   provider = new ethers.BrowserProvider(window.ethereum);
   refreshPoolStats().catch(() => {});
 }
 
-// Periodically refresh so interest accrual / health factor stay current.
-setInterval(() => {
-  if (provider) refreshAll().catch(() => {});
-}, 15000);
+setInterval(() => { if (provider) refreshAll().catch(() => {}); }, 15000);
 
-// ---------------------------------------------------------------------
-// Live ETH price ticker (CoinGecko) — purely informational, works
-// whether or not a wallet is connected.
-// ---------------------------------------------------------------------
-
+// -----------------------------------------------------------------------
+// Live ETH price (CoinGecko)
+// -----------------------------------------------------------------------
 async function refreshEthPrice() {
   try {
     const res = await fetch(
       "https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd&include_24hr_change=true"
     );
-    if (!res.ok) throw new Error("price fetch failed");
-    const data = await res.json();
-    const price = data.ethereum?.usd;
+    if (!res.ok) throw new Error("failed");
+    const data   = await res.json();
+    const price  = data.ethereum?.usd;
     const change = data.ethereum?.usd_24h_change;
-    if (typeof price !== "number") throw new Error("unexpected price response");
+    if (typeof price !== "number") throw new Error("bad data");
 
-    $("ethTickerPrice").textContent =
-      "$" + price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    $("ethTickerPrice").textContent = "$" + price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-    const changeEl = $("ethTickerChange");
+    const el = $("ethTickerChange");
     if (typeof change === "number") {
-      const sign = change >= 0 ? "+" : "";
-      changeEl.textContent = sign + change.toFixed(2) + "%";
-      changeEl.className = "eth-ticker__change " + (change >= 0 ? "is-up" : "is-down");
-    } else {
-      changeEl.textContent = "";
-      changeEl.className = "eth-ticker__change";
+      el.textContent = (change >= 0 ? "+" : "") + change.toFixed(2) + "%";
+      el.className   = "eth-ticker__change " + (change >= 0 ? "is-up" : "is-down");
     }
-  } catch (err) {
-    console.error("ETH price fetch failed:", err);
-    // Leave whatever was last successfully shown rather than blanking it
-    // out on a single failed/rate-limited request.
-  }
+  } catch {}
 }
 
 refreshEthPrice();
-setInterval(refreshEthPrice, 60000); // CoinGecko's free tier is rate-limited; once a minute is safe
+setInterval(refreshEthPrice, 60000);

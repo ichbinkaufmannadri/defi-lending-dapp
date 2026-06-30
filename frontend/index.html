@@ -41,7 +41,7 @@
 
   <main class="layout">
 
-    <!-- Pool-wide stats strip -->
+    <!-- Pool stats -->
     <section class="stat-strip" aria-label="Pool statistics">
       <div class="stat">
         <span class="stat__label">Total supplied</span>
@@ -71,27 +71,32 @@
 
     <div class="grid">
 
-      <!-- LEFT: position overview + health gauge (signature element) -->
+      <!-- LEFT: position overview -->
       <section class="card position-card" aria-label="Your position">
         <h2 class="card__title">Your position</h2>
 
         <div class="position-row">
-          <span class="position-row__label">Supplied (earning interest)</span>
-          <span class="position-row__value mono" id="posSupplied">0.0000 ETH</span>
-        </div>
-        <div class="position-row">
-          <span class="position-row__label">Collateral locked</span>
+          <span class="position-row__label">Collateral value</span>
           <span class="position-row__value mono" id="posCollateral">0.0000 ETH</span>
         </div>
         <div class="position-row">
-          <span class="position-row__label">Debt outstanding</span>
+          <span class="position-row__label">Total debt</span>
           <span class="position-row__value mono" id="posDebt">0.0000 ETH</span>
         </div>
         <div class="position-row">
           <span class="position-row__label">Max additional borrow</span>
           <span class="position-row__value mono" id="posMaxBorrow">0.0000 ETH</span>
         </div>
+        <div class="position-row">
+          <span class="position-row__label">Open loans</span>
+          <span class="position-row__value mono" id="posLoanCount">0</span>
+        </div>
+        <div class="position-row">
+          <span class="position-row__label">Supply positions</span>
+          <span class="position-row__value mono" id="posSupplyCount">0</span>
+        </div>
 
+        <!-- Health gauge -->
         <div class="gauge" role="img" aria-label="Health factor gauge">
           <div class="gauge__header">
             <span class="gauge__label">Health factor</span>
@@ -108,7 +113,7 @@
             <span>1.0 — liquidation</span>
             <span>2.0+</span>
           </div>
-          <p class="gauge__hint" id="gaugeHint">Connect your wallet and supply collateral to see your health factor.</p>
+          <p class="gauge__hint" id="gaugeHint">Connect your wallet to see your health factor.</p>
         </div>
       </section>
 
@@ -123,55 +128,114 @@
 
         <!-- Supply panel -->
         <div class="panel is-active" data-panel="supply">
-          <p class="panel__desc">Deposit ETH into the pool. You'll earn interest paid by borrowers, accruing every block.</p>
-          <label class="field">
-            <span class="field__label">Amount to supply</span>
-            <input type="number" min="0" step="0.0001" id="supplyAmount" class="field__input" placeholder="0.0" />
-          </label>
-          <button id="supplyBtn" class="btn btn--primary btn--block">Supply ETH</button>
-          <div class="panel__row">
-            <span>Your supply balance</span>
-            <span class="mono" id="supplyBalanceDisplay">0.0000 ETH</span>
+          <p class="panel__desc">Each supply creates a new position NFT. You can have multiple independent supply positions.</p>
+
+          <div class="panel__section">
+            <h3 class="panel__section-title">New supply</h3>
+            <label class="field">
+              <span class="field__label">Amount to supply (ETH)</span>
+              <input type="number" min="0" step="0.0001" id="supplyAmount" class="field__input" placeholder="0.0" />
+            </label>
+            <button id="supplyBtn" class="btn btn--primary btn--block">Supply ETH</button>
           </div>
-          <label class="field">
-            <span class="field__label">Shares to withdraw</span>
-            <input type="number" min="0" step="0.0001" id="withdrawShares" class="field__input" placeholder="0.0" />
-          </label>
-          <button id="withdrawBtn" class="btn btn--ghost btn--block">Withdraw</button>
+
+          <div class="panel__section">
+            <h3 class="panel__section-title">Withdraw from existing position</h3>
+            <label class="field">
+              <span class="field__label">Select supply position</span>
+              <select id="supplyPositionSelect" class="field__input field__select">
+                <option value="">— connect wallet to load —</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field__label">Shares to withdraw</span>
+              <input type="number" min="0" step="0.0001" id="withdrawShares" class="field__input" placeholder="0.0" />
+            </label>
+            <button id="withdrawBtn" class="btn btn--ghost btn--block">Withdraw</button>
+          </div>
         </div>
 
         <!-- Collateral panel -->
         <div class="panel" data-panel="collateral">
-          <p class="panel__desc">Lock ETH as collateral so you can borrow against it. Withdrawing collateral is blocked if it would put your debt over the LTV limit.</p>
-          <label class="field">
-            <span class="field__label">Amount to deposit as collateral</span>
-            <input type="number" min="0" step="0.0001" id="collateralAmount" class="field__input" placeholder="0.0" />
-          </label>
-          <button id="depositCollateralBtn" class="btn btn--primary btn--block">Deposit collateral</button>
-          <label class="field">
-            <span class="field__label">Amount to withdraw</span>
-            <input type="number" min="0" step="0.0001" id="withdrawCollateralAmount" class="field__input" placeholder="0.0" />
-          </label>
-          <button id="withdrawCollateralBtn" class="btn btn--ghost btn--block">Withdraw collateral</button>
+          <p class="panel__desc">One collateral position per asset. Adding more of the same asset renews the position — no new NFT minted.</p>
+
+          <div class="panel__section">
+            <h3 class="panel__section-title">Deposit ETH collateral</h3>
+            <label class="field">
+              <span class="field__label">Amount (ETH)</span>
+              <input type="number" min="0" step="0.0001" id="collateralEthAmount" class="field__input" placeholder="0.0" />
+            </label>
+            <button id="depositCollateralEthBtn" class="btn btn--primary btn--block">Deposit ETH</button>
+          </div>
+
+          <div class="panel__section">
+            <h3 class="panel__section-title">Deposit ERC-20 collateral</h3>
+            <label class="field">
+              <span class="field__label">Token address</span>
+              <input type="text" id="collateralTokenAddress" class="field__input mono" placeholder="0x..." />
+            </label>
+            <label class="field">
+              <span class="field__label">Amount</span>
+              <input type="number" min="0" step="0.0001" id="collateralTokenAmount" class="field__input" placeholder="0.0" />
+            </label>
+            <button id="approveTokenBtn" class="btn btn--ghost btn--block">1. Approve token</button>
+            <button id="depositCollateralTokenBtn" class="btn btn--primary btn--block">2. Deposit token</button>
+          </div>
+
+          <div class="panel__section">
+            <h3 class="panel__section-title">Withdraw collateral</h3>
+            <label class="field">
+              <span class="field__label">Asset to withdraw</span>
+              <select id="withdrawCollateralTokenSelect" class="field__input field__select">
+                <option value="0x0000000000000000000000000000000000000000">ETH</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field__label">Amount</span>
+              <input type="number" min="0" step="0.0001" id="withdrawCollateralAmount" class="field__input" placeholder="0.0" />
+            </label>
+            <button id="withdrawCollateralBtn" class="btn btn--ghost btn--block">Withdraw</button>
+          </div>
         </div>
 
         <!-- Borrow panel -->
         <div class="panel" data-panel="borrow">
-          <p class="panel__desc">Borrow ETH from the pool, up to 75% of your collateral's value. Interest accrues continuously on your debt.</p>
-          <label class="field">
-            <span class="field__label">Amount to borrow</span>
-            <input type="number" min="0" step="0.0001" id="borrowAmount" class="field__input" placeholder="0.0" />
-          </label>
-          <button id="borrowBtn" class="btn btn--primary btn--block">Borrow ETH</button>
+          <p class="panel__desc">Each borrow is an independent loan with its own NFT. You can hold multiple loans at once.</p>
+
+          <div class="panel__section">
+            <label class="field">
+              <span class="field__label">Amount to borrow (ETH)</span>
+              <input type="number" min="0" step="0.0001" id="borrowAmount" class="field__input" placeholder="0.0" />
+            </label>
+            <button id="borrowBtn" class="btn btn--primary btn--block">Borrow ETH</button>
+          </div>
+
+          <div class="panel__section" id="openLoansSection">
+            <h3 class="panel__section-title">Your open loans</h3>
+            <div id="openLoansList" class="positions-list">
+              <p class="positions-list__empty">Connect wallet to see loans.</p>
+            </div>
+          </div>
         </div>
 
         <!-- Repay panel -->
         <div class="panel" data-panel="repay">
-          <p class="panel__desc">Repay your outstanding debt. Sending more than you owe automatically refunds the difference.</p>
+          <p class="panel__desc">Repay any loan by ID. Sending more than owed refunds the difference automatically.</p>
           <label class="field">
-            <span class="field__label">Amount to repay</span>
+            <span class="field__label">Select loan to repay</span>
+            <select id="repayLoanSelect" class="field__input field__select">
+              <option value="">— connect wallet to load —</option>
+            </select>
+          </label>
+          <div class="panel__row">
+            <span>Current debt on this loan</span>
+            <span class="mono" id="repayLoanDebtDisplay">—</span>
+          </div>
+          <label class="field">
+            <span class="field__label">Amount to repay (ETH)</span>
             <input type="number" min="0" step="0.0001" id="repayAmount" class="field__input" placeholder="0.0" />
           </label>
+          <button id="repayMaxBtn" class="btn btn--ghost btn--block">Fill max debt</button>
           <button id="repayBtn" class="btn btn--primary btn--block">Repay</button>
         </div>
 
@@ -179,33 +243,57 @@
       </section>
     </div>
 
-    <!-- Liquidation lookup -->
+    <!-- Liquidation -->
     <section class="card liquidate-card" aria-label="Liquidate a position">
       <h2 class="card__title">Liquidate a position</h2>
-      <p class="panel__desc">Anyone can liquidate an undercollateralized borrower (health factor below 1.0) and earn a 5% bonus on the collateral seized.</p>
+      <p class="panel__desc">Repay an unhealthy borrower's debt and earn a bonus on their collateral. Targets one specific loan at a time.</p>
+
       <div class="liquidate-row">
         <label class="field field--grow">
           <span class="field__label">Borrower address</span>
           <input type="text" id="liquidateAddress" class="field__input mono" placeholder="0x..." />
         </label>
-        <button id="checkHealthBtn" class="btn btn--ghost">Check health</button>
+        <button id="checkHealthBtn" class="btn btn--ghost">Check</button>
       </div>
-      <div class="panel__row">
-        <span>Borrower's health factor</span>
-        <span class="mono" id="liquidateHealthDisplay">—</span>
+
+      <div class="liquidate-grid">
+        <div>
+          <div class="panel__row">
+            <span>Health factor</span>
+            <span class="mono" id="liquidateHealthDisplay">—</span>
+          </div>
+          <label class="field">
+            <span class="field__label">Select loan to liquidate</span>
+            <select id="liquidateLoanSelect" class="field__input field__select">
+              <option value="">— check health first —</option>
+            </select>
+          </label>
+          <div class="panel__row">
+            <span>Loan debt</span>
+            <span class="mono" id="liquidateLoanDebtDisplay">—</span>
+          </div>
+        </div>
+        <div>
+          <label class="field">
+            <span class="field__label">Collateral asset to seize</span>
+            <select id="liquidateCollateralSelect" class="field__input field__select">
+              <option value="0x0000000000000000000000000000000000000000">ETH</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">ETH to send (repays debt)</span>
+            <input type="number" min="0" step="0.0001" id="liquidateAmount" class="field__input" placeholder="0.0" />
+          </label>
+          <button id="liquidateBtn" class="btn btn--danger btn--block">Liquidate</button>
+        </div>
       </div>
-      <label class="field">
-        <span class="field__label">ETH to send (repays their debt)</span>
-        <input type="number" min="0" step="0.0001" id="liquidateAmount" class="field__input" placeholder="0.0" />
-      </label>
-      <button id="liquidateBtn" class="btn btn--danger btn--block">Liquidate</button>
       <div id="liquidateTxStatus" class="tx-status" aria-live="polite"></div>
     </section>
 
     <p class="footnote">
-      Contract address: <span class="mono" id="contractAddressDisplay">—</span> ·
+      Contract: <span class="mono" id="contractAddressDisplay">—</span> ·
       Network: <span id="networkNameDisplay">—</span> ·
-      Educational contract, not audited — testnet use only.
+      Educational contract, not audited — testnet only.
     </p>
 
   </main>
@@ -218,19 +306,13 @@
     </p>
   </footer>
 
-  <!-- Wallet-connect warning modal -->
+  <!-- Wallet warning modal -->
   <div class="modal-overlay" id="walletWarningOverlay" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="walletWarningTitle">
       <span class="modal__icon">⚠</span>
       <h2 class="modal__title" id="walletWarningTitle">This is a test environment</h2>
-      <p class="modal__body">
-        This app runs on the Sepolia <strong>testnet</strong>, not the real
-        Ethereum network. Testnet ETH has no monetary value.
-      </p>
-      <p class="modal__body modal__body--strong">
-        Only connect a test wallet. Never connect a wallet that holds real
-        funds.
-      </p>
+      <p class="modal__body">This app runs on the Sepolia <strong>testnet</strong>, not the real Ethereum network. Testnet ETH has no monetary value.</p>
+      <p class="modal__body modal__body--strong">Only connect a test wallet. Never connect a wallet that holds real funds.</p>
       <div class="modal__actions">
         <button id="walletWarningCancel" class="btn btn--ghost">Cancel</button>
         <button id="walletWarningConfirm" class="btn btn--primary">I understand, connect wallet</button>
