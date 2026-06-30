@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Vault — ETH Lending Pool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div class="testnet-banner" role="note">
+    <span class="testnet-banner__icon">⚠</span>
+    Testnet demo — do not connect a wallet that holds real funds.
+  </div>
+
+  <header class="topbar">
+    <div class="topbar__brand">
+      <span class="topbar__mark">◈</span>
+      <span class="topbar__name">Vault</span>
+      <span class="topbar__tag">ETH Lending Pool</span>
+      <span class="badge badge--warn">Testnet</span>
+    </div>
+    <div class="eth-ticker" id="ethTicker" title="Live ETH price (CoinGecko)">
+      <svg class="eth-ticker__icon" viewBox="0 0 16 26" width="11" height="18" aria-hidden="true">
+        <path d="M8 0 L1 16 L8 12.5 Z" fill="currentColor" opacity="0.55"/>
+        <path d="M8 0 L15 16 L8 12.5 Z" fill="currentColor" opacity="0.9"/>
+        <path d="M1 16 L8 26 L8 14 Z" fill="currentColor" opacity="0.75"/>
+        <path d="M15 16 L8 26 L8 14 Z" fill="currentColor" opacity="1"/>
+      </svg>
+      <span class="eth-ticker__price" id="ethTickerPrice">—</span>
+      <span class="eth-ticker__change" id="ethTickerChange">—</span>
+    </div>
+    <div class="topbar__right">
+      <span id="networkBadge" class="badge badge--muted">Not connected</span>
+      <button id="connectBtn" class="btn btn--primary">Connect wallet</button>
+    </div>
+  </header>
+
+  <main class="layout">
+
+    <!-- Pool-wide stats strip -->
+    <section class="stat-strip" aria-label="Pool statistics">
+      <div class="stat">
+        <span class="stat__label">Total supplied</span>
+        <span class="stat__value" id="statTotalSupplied">—</span>
+      </div>
+      <div class="stat">
+        <span class="stat__label">Total borrowed</span>
+        <span class="stat__value" id="statTotalBorrowed">—</span>
+      </div>
+      <div class="stat">
+        <span class="stat__label">Utilization</span>
+        <span class="stat__value" id="statUtilization">—</span>
+      </div>
+      <div class="stat">
+        <span class="stat__label">Supply APY</span>
+        <span class="stat__value stat__value--up" id="statSupplyApy">—</span>
+      </div>
+      <div class="stat">
+        <span class="stat__label">Borrow APY</span>
+        <span class="stat__value stat__value--down" id="statBorrowApy">—</span>
+      </div>
+      <div class="stat">
+        <span class="stat__label">Platform reserves</span>
+        <span class="stat__value" id="statReserves">—</span>
+      </div>
+    </section>
+
+    <div class="grid">
+
+      <!-- LEFT: position overview + health gauge (signature element) -->
+      <section class="card position-card" aria-label="Your position">
+        <h2 class="card__title">Your position</h2>
+
+        <div class="position-row">
+          <span class="position-row__label">Supplied (earning interest)</span>
+          <span class="position-row__value mono" id="posSupplied">0.0000 ETH</span>
+        </div>
+        <div class="position-row">
+          <span class="position-row__label">Collateral locked</span>
+          <span class="position-row__value mono" id="posCollateral">0.0000 ETH</span>
+        </div>
+        <div class="position-row">
+          <span class="position-row__label">Debt outstanding</span>
+          <span class="position-row__value mono" id="posDebt">0.0000 ETH</span>
+        </div>
+        <div class="position-row">
+          <span class="position-row__label">Max additional borrow</span>
+          <span class="position-row__value mono" id="posMaxBorrow">0.0000 ETH</span>
+        </div>
+
+        <div class="gauge" role="img" aria-label="Health factor gauge">
+          <div class="gauge__header">
+            <span class="gauge__label">Health factor</span>
+            <span class="gauge__value mono" id="gaugeValue">—</span>
+          </div>
+          <div class="gauge__track">
+            <div class="gauge__zone gauge__zone--danger"></div>
+            <div class="gauge__zone gauge__zone--warn"></div>
+            <div class="gauge__zone gauge__zone--safe"></div>
+            <div class="gauge__needle" id="gaugeNeedle"></div>
+          </div>
+          <div class="gauge__scale">
+            <span>0</span>
+            <span>1.0 — liquidation</span>
+            <span>2.0+</span>
+          </div>
+          <p class="gauge__hint" id="gaugeHint">Connect your wallet and supply collateral to see your health factor.</p>
+        </div>
+      </section>
+
+      <!-- RIGHT: actions -->
+      <section class="card actions-card" aria-label="Pool actions">
+        <div class="tabs" role="tablist">
+          <button class="tab is-active" data-tab="supply" role="tab" aria-selected="true">Supply</button>
+          <button class="tab" data-tab="collateral" role="tab" aria-selected="false">Collateral</button>
+          <button class="tab" data-tab="borrow" role="tab" aria-selected="false">Borrow</button>
+          <button class="tab" data-tab="repay" role="tab" aria-selected="false">Repay</button>
+        </div>
+
+        <!-- Supply panel -->
+        <div class="panel is-active" data-panel="supply">
+          <p class="panel__desc">Deposit ETH into the pool. You'll earn interest paid by borrowers, accruing every block.</p>
+          <label class="field">
+            <span class="field__label">Amount to supply</span>
+            <input type="number" min="0" step="0.0001" id="supplyAmount" class="field__input" placeholder="0.0" />
+          </label>
+          <button id="supplyBtn" class="btn btn--primary btn--block">Supply ETH</button>
+          <div class="panel__row">
+            <span>Your supply balance</span>
+            <span class="mono" id="supplyBalanceDisplay">0.0000 ETH</span>
+          </div>
+          <label class="field">
+            <span class="field__label">Shares to withdraw</span>
+            <input type="number" min="0" step="0.0001" id="withdrawShares" class="field__input" placeholder="0.0" />
+          </label>
+          <button id="withdrawBtn" class="btn btn--ghost btn--block">Withdraw</button>
+        </div>
+
+        <!-- Collateral panel -->
+        <div class="panel" data-panel="collateral">
+          <p class="panel__desc">Lock ETH as collateral so you can borrow against it. Withdrawing collateral is blocked if it would put your debt over the LTV limit.</p>
+          <label class="field">
+            <span class="field__label">Amount to deposit as collateral</span>
+            <input type="number" min="0" step="0.0001" id="collateralAmount" class="field__input" placeholder="0.0" />
+          </label>
+          <button id="depositCollateralBtn" class="btn btn--primary btn--block">Deposit collateral</button>
+          <label class="field">
+            <span class="field__label">Amount to withdraw</span>
+            <input type="number" min="0" step="0.0001" id="withdrawCollateralAmount" class="field__input" placeholder="0.0" />
+          </label>
+          <button id="withdrawCollateralBtn" class="btn btn--ghost btn--block">Withdraw collateral</button>
+        </div>
+
+        <!-- Borrow panel -->
+        <div class="panel" data-panel="borrow">
+          <p class="panel__desc">Borrow ETH from the pool, up to 75% of your collateral's value. Interest accrues continuously on your debt.</p>
+          <label class="field">
+            <span class="field__label">Amount to borrow</span>
+            <input type="number" min="0" step="0.0001" id="borrowAmount" class="field__input" placeholder="0.0" />
+          </label>
+          <button id="borrowBtn" class="btn btn--primary btn--block">Borrow ETH</button>
+        </div>
+
+        <!-- Repay panel -->
+        <div class="panel" data-panel="repay">
+          <p class="panel__desc">Repay your outstanding debt. Sending more than you owe automatically refunds the difference.</p>
+          <label class="field">
+            <span class="field__label">Amount to repay</span>
+            <input type="number" min="0" step="0.0001" id="repayAmount" class="field__input" placeholder="0.0" />
+          </label>
+          <button id="repayBtn" class="btn btn--primary btn--block">Repay</button>
+        </div>
+
+        <div id="txStatus" class="tx-status" aria-live="polite"></div>
+      </section>
+    </div>
+
+    <!-- Liquidation lookup -->
+    <section class="card liquidate-card" aria-label="Liquidate a position">
+      <h2 class="card__title">Liquidate a position</h2>
+      <p class="panel__desc">Anyone can liquidate an undercollateralized borrower (health factor below 1.0) and earn a 5% bonus on the collateral seized.</p>
+      <div class="liquidate-row">
+        <label class="field field--grow">
+          <span class="field__label">Borrower address</span>
+          <input type="text" id="liquidateAddress" class="field__input mono" placeholder="0x..." />
+        </label>
+        <button id="checkHealthBtn" class="btn btn--ghost">Check health</button>
+      </div>
+      <div class="panel__row">
+        <span>Borrower's health factor</span>
+        <span class="mono" id="liquidateHealthDisplay">—</span>
+      </div>
+      <label class="field">
+        <span class="field__label">ETH to send (repays their debt)</span>
+        <input type="number" min="0" step="0.0001" id="liquidateAmount" class="field__input" placeholder="0.0" />
+      </label>
+      <button id="liquidateBtn" class="btn btn--danger btn--block">Liquidate</button>
+      <div id="liquidateTxStatus" class="tx-status" aria-live="polite"></div>
+    </section>
+
+    <p class="footnote">
+      Contract address: <span class="mono" id="contractAddressDisplay">—</span> ·
+      Network: <span id="networkNameDisplay">—</span> ·
+      Educational contract, not audited — testnet use only.
+    </p>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__line"></div>
+    <p class="site-footer__credit">
+      Created by <span class="site-footer__name">Adri Firdiansyah Kaufmann</span>
+      <span class="site-footer__dot">·</span> 2026
+    </p>
+  </footer>
+
+  <!-- Wallet-connect warning modal -->
+  <div class="modal-overlay" id="walletWarningOverlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="walletWarningTitle">
+      <span class="modal__icon">⚠</span>
+      <h2 class="modal__title" id="walletWarningTitle">This is a test environment</h2>
+      <p class="modal__body">
+        This app runs on the Sepolia <strong>testnet</strong>, not the real
+        Ethereum network. Testnet ETH has no monetary value.
+      </p>
+      <p class="modal__body modal__body--strong">
+        Only connect a test wallet. Never connect a wallet that holds real
+        funds.
+      </p>
+      <div class="modal__actions">
+        <button id="walletWarningCancel" class="btn btn--ghost">Cancel</button>
+        <button id="walletWarningConfirm" class="btn btn--primary">I understand, connect wallet</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

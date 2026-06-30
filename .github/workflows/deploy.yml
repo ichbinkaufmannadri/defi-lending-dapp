@@ -1,0 +1,44 @@
+name: Deploy to Sepolia
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "deploy" to confirm you want to deploy to Sepolia'
+        required: true
+        default: ""
+
+jobs:
+  test-and-deploy:
+    if: ${{ github.event.inputs.confirm == 'deploy' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run test suite
+        run: npx hardhat test
+
+      - name: Deploy contracts to Sepolia
+        env:
+          SEPOLIA_RPC_URL: ${{ secrets.SEPOLIA_RPC_URL }}
+          PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
+        run: npx hardhat run scripts/deploy.js --network sepolia
+
+      - name: Deploy mock ERC20 collateral (optional)
+        if: ${{ vars.DEPLOY_MOCK_COLLATERAL == 'true' }}
+        env:
+          SEPOLIA_RPC_URL: ${{ secrets.SEPOLIA_RPC_URL }}
+          PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
+          POOL_ADDRESS: ${{ vars.POOL_ADDRESS }}
+        run: npx hardhat run scripts/deploy-mock-collateral.js --network sepolia
